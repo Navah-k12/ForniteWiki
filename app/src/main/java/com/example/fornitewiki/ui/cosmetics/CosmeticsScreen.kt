@@ -1,30 +1,41 @@
 package com.example.fornitewiki.ui.cosmetics
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.fornitewiki.data.model.CosmeticItem
+import com.example.fornitewiki.ui.components.FilterOption
+import com.example.fornitewiki.ui.components.FortniteEmptyState
+import com.example.fornitewiki.ui.components.FortniteErrorCard
+import com.example.fornitewiki.ui.components.FortniteFilterChips
 import com.example.fornitewiki.ui.components.FortniteHUDHeader
-import com.example.fornitewiki.ui.theme.FortniteCardBg
+import com.example.fornitewiki.ui.components.FortniteLayout
+import com.example.fornitewiki.ui.components.FortniteSearchField
+import com.example.fornitewiki.ui.components.FortniteSkeletonGrid
+import com.example.fornitewiki.ui.components.buildRarityOptions
 import com.example.fornitewiki.ui.theme.FortniteCyan
 import com.example.fornitewiki.ui.theme.FortniteDarkBg
+import com.example.fornitewiki.ui.theme.getRarityColor
+import com.example.fornitewiki.ui.theme.getRarityRank
 
 @Composable
 fun CosmeticsScreen(
@@ -34,103 +45,130 @@ fun CosmeticsScreen(
     onRetry: () -> Unit = {},
     onItemClick: (CosmeticItem) -> Unit = {}
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var typeFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var rarityFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val trimmed = query.trim()
+
+    // 1) Filtro por tipo (skins, picos, mochilas...): se calcula una vez por lista
+    val typeOptions = remember(items) {
+        val groups = items.groupBy { typeKey(it) }
+        val types = groups
+            .map { (key, list) ->
+                FilterOption(key, typeLabel(key), FortniteCyan, list.size, icon = typeIcon(key))
+            }
+            .sortedBy { typeRank(it.key.orEmpty()) }
+        listOf(FilterOption(null, "Todos", FortniteCyan, items.size)) + types
+    }
+    val activeType = typeFilter?.takeIf { key -> typeOptions.any { it.key == key } }
+    val ofType = remember(items, activeType) {
+        if (activeType == null) items else items.filter { typeKey(it) == activeType }
+    }
+
+    // 2) Filtro por rareza: solo con las rarezas que existen dentro del tipo elegido
+    val rarityOptions = remember(ofType) {
+        buildRarityOptions(
+            keys = ofType.map {
+                val key = rarityKey(it)
+                key to rarityLabel(key, it.rarity?.displayValue)
+            },
+            colorOf = { getRarityColor(it) },
+            rankOf = { getRarityRank(it) },
+            total = ofType.size
+        )
+    }
+    val activeRarity = rarityFilter?.takeIf { key -> rarityOptions.any { it.key == key } }
+
+    // 3) Búsqueda por nombre
+    val filtered = remember(ofType, activeRarity, trimmed) {
+        ofType.filter { item ->
+            (activeRarity == null || rarityKey(item) == activeRarity) &&
+                (trimmed.isEmpty() || (item.name ?: "").contains(trimmed, ignoreCase = true))
+        }
+    }
+
+    // Al cambiar un filtro, la lista vuelve arriba
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(activeType, activeRarity, trimmed) { gridState.scrollToItem(0) }
+
+    val filtering = activeType != null || activeRarity != null || trimmed.isNotEmpty()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(FortniteDarkBg)
     ) {
-        // Encabezado HUD estilo Taquilla de Fortnite
         FortniteHUDHeader(
-            tag = "TAQUILLA DE BATALLA",
-            title = "Cosméticos de la Isla",
-            subtitle = "Skins, picos, mochilas y planeadores",
-            rightBadge = if (items.isNotEmpty()) "${items.size} ÍTEMS" else null,
-            badgeColor = FortniteCyan
+            title = "Taquilla",
+            subtitle = "Skins, picos, mochilas y más",
+            rightBadge = if (items.isNotEmpty()) {
+                if (filtering) "${filtered.size} de ${items.size}" else "${items.size} ítems"
+            } else null
         )
+
+        // Los filtros solo aparecen cuando ya hay cosméticos
+        if (items.isNotEmpty()) {
+            FortniteSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Buscar por nombre...",
+                modifier = Modifier.padding(horizontal = FortniteLayout.ScreenPadding)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            FortniteFilterChips(
+                options = typeOptions,
+                selectedKey = activeType,
+                onSelect = { typeFilter = it },
+                solid = true
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            FortniteFilterChips(
+                options = rarityOptions,
+                selectedKey = activeRarity,
+                onSelect = { rarityFilter = it },
+                compact = true
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = FortniteLayout.ScreenPadding)
         ) {
             when {
-                isLoading -> {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        CircularProgressIndicator(
-                            color = FortniteCyan,
-                            strokeWidth = 3.dp
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "CARGANDO TAQUILLA...",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.2.sp
-                        )
-                    }
-                }
-                errorMessage != null -> {
-                    Surface(
-                        color = FortniteCardBg,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, Color.Red.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(24.dp)
-                        ) {
-                            Text(
-                                text = "⚠️ ERROR AL CARGAR COSMÉTICOS",
-                                color = Color.Red,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 15.sp
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = errorMessage,
-                                color = Color.LightGray,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = onRetry,
-                                colors = ButtonDefaults.buttonColors(containerColor = FortniteCyan),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("REINTENTAR", color = Color.Black, fontWeight = FontWeight.Black)
-                            }
-                        }
-                    }
-                }
-                items.isEmpty() -> {
-                    Text(
-                        text = "No hay cosméticos disponibles.",
-                        color = Color.Gray,
-                        fontSize = 14.sp
+                isLoading -> FortniteSkeletonGrid()
+                errorMessage != null -> Box(Modifier.fillMaxSize()) {
+                    FortniteErrorCard(
+                        title = "No se pudo abrir la taquilla",
+                        message = errorMessage,
+                        onRetry = onRetry,
+                        modifier = Modifier.align(Alignment.Center)
                     )
                 }
-                else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp)
-                    ) {
-                        items(items) { item ->
-                            CosmeticItemCard(
-                                item = item,
-                                onClick = { onItemClick(item) }
-                            )
-                        }
+                items.isEmpty() -> FortniteEmptyState(
+                    icon = "👕",
+                    title = "Taquilla vacía",
+                    message = "No hay cosméticos disponibles."
+                )
+                filtered.isEmpty() -> FortniteEmptyState(
+                    icon = "🔍",
+                    title = "Sin resultados",
+                    message = "No hay cosméticos con ese filtro. Cambia el tipo, la rareza o la búsqueda."
+                )
+                else -> LazyVerticalGrid(
+                    state = gridState,
+                    columns = FortniteLayout.CardGrid,
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(FortniteLayout.GridGap),
+                    verticalArrangement = Arrangement.spacedBy(FortniteLayout.GridGap),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
+                ) {
+                    items(filtered, key = { it.id }) { item ->
+                        CosmeticItemCard(
+                            item = item,
+                            onClick = { onItemClick(item) }
+                        )
                     }
                 }
             }

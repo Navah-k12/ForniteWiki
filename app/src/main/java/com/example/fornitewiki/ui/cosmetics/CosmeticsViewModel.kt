@@ -21,7 +21,7 @@ class CosmeticsViewModel(
 
     fun fetchCosmetics() {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true)
+            uiState = uiState.copy(isLoading = true, error = null)
             try {
                 val cosmeticsList = getCosmeticsUseCase()
                 uiState = uiState.copy(

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.fornitewiki.ui.components.toFriendlyError
 
 // Colores del tema Fortnite HUD
 private val FortniteOceanBlue = Color(0xFF0C4685)
@@ -115,7 +116,7 @@ fun MapScreen(viewModel: MapViewModel) {
                         ) {
                             Text(text = "⚠️ Error de conexión", color = Color.Red, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(text = state.errorMessage, color = Color.LightGray, fontSize = 12.sp)
+                            Text(text = state.errorMessage.toFriendlyError(), color = Color.LightGray, fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(16.dp))
                             Button(
                                 onClick = { viewModel.fetchMapData() },
@@ -154,7 +155,7 @@ fun MapScreen(viewModel: MapViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(16.dp)
+                .padding(10.dp)
                 .shadow(12.dp, RoundedCornerShape(20.dp))
                 .clip(RoundedCornerShape(20.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp)),
@@ -163,7 +164,7 @@ fun MapScreen(viewModel: MapViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -187,7 +188,7 @@ fun MapScreen(viewModel: MapViewModel) {
                     Text(
                         text = "Isla de Batalla",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -266,7 +267,6 @@ fun MapScreen(viewModel: MapViewModel) {
                             onClick = {
                                 targetScale = 1f
                                 offsetX = 0f
-                                excludeY()
                                 offsetY = 0f
                             }
                         ) {
@@ -309,5 +309,3 @@ fun MapScreen(viewModel: MapViewModel) {
         }
     }
 }
-
-private fun excludeY() {}

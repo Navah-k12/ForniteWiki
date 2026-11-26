@@ -1,24 +1,39 @@
 package com.example.fornitewiki.ui.shop
 
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -28,123 +43,116 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.fornitewiki.data.model.ShopEntry
+import com.example.fornitewiki.ui.cosmetics.rarityLabel
+import com.example.fornitewiki.ui.components.FortniteDetailTopBar
+import com.example.fornitewiki.ui.components.FortniteEmptyState
+import com.example.fornitewiki.ui.components.FortniteErrorCard
+import com.example.fornitewiki.ui.components.FortniteFilterChips
 import com.example.fornitewiki.ui.components.FortniteHUDHeader
+import com.example.fornitewiki.ui.components.FortniteLayout
 import com.example.fornitewiki.ui.components.FortniteRarityBadge
+import com.example.fornitewiki.ui.components.FortniteSkeletonGrid
+import com.example.fornitewiki.ui.components.buildRarityOptions
 import com.example.fornitewiki.ui.components.fortniteClickable
-import com.example.fornitewiki.ui.theme.*
+import com.example.fornitewiki.ui.theme.FortniteCardBg
+import com.example.fornitewiki.ui.theme.FortniteCyan
+import com.example.fornitewiki.ui.theme.FortniteDarkBg
+import com.example.fornitewiki.ui.theme.FortniteYellow
+import com.example.fornitewiki.ui.theme.getRarityBrush
+import com.example.fornitewiki.ui.theme.getRarityColor
+import com.example.fornitewiki.ui.theme.getRarityRank
 
 @Composable
 fun ShopScreen(viewModel: ShopViewModel) {
     val state = viewModel.uiState
     var selectedEntry by remember { mutableStateOf<ShopEntry?>(null) }
 
+    // Atrás cierra el detalle del objeto
+    BackHandler(enabled = selectedEntry != null) { selectedEntry = null }
+
+    var rarityFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val rarityOptions = remember(state.shopEntries) {
+        buildRarityOptions(
+            keys = state.shopEntries.map { getEntryRarityKey(it) to getEntryRarityLabel(it) },
+            colorOf = { getRarityColor(it) },
+            rankOf = { getRarityRank(it) },
+            total = state.shopEntries.size
+        )
+    }
+    val activeRarity = rarityFilter?.takeIf { key -> rarityOptions.any { it.key == key } }
+    val filteredEntries = remember(state.shopEntries, activeRarity) {
+        if (activeRarity == null) state.shopEntries
+        else state.shopEntries.filter { getEntryRarityKey(it) == activeRarity }
+    }
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(activeRarity) { gridState.scrollToItem(0) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(FortniteDarkBg)
     ) {
-        if (selectedEntry != null) {
-            ShopDetailContent(
-                entry = selectedEntry!!,
-                onBack = { selectedEntry = null }
-            )
+        val entry = selectedEntry
+        if (entry != null) {
+            ShopDetailContent(entry = entry, onBack = { selectedEntry = null })
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Encabezado HUD oficial de la Tienda
                 FortniteHUDHeader(
-                    tag = "TIENDA DE OBJETOS",
-                    title = "Rotación Diaria",
-                    subtitle = "Objetos, lotes y cosméticos destacados",
-                    rightBadge = "🪙 V-BUCKS",
+                    title = "Tienda",
+                    subtitle = "Rotación diaria de objetos",
+                    rightBadge = "🪙 V-Bucks",
                     badgeColor = FortniteYellow
                 )
+
+                if (state.shopEntries.isNotEmpty()) {
+                    FortniteFilterChips(
+                        options = rarityOptions,
+                        selectedKey = activeRarity,
+                        onSelect = { rarityFilter = it },
+                        compact = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = FortniteLayout.ScreenPadding)
                 ) {
                     when {
-                        state.isLoading -> {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    color = FortniteYellow,
-                                    strokeWidth = 3.dp
+                        state.isLoading -> FortniteSkeletonGrid()
+                        state.errorMessage != null -> Box(Modifier.fillMaxSize()) {
+                            FortniteErrorCard(
+                                title = "No se pudo abrir la tienda",
+                                message = state.errorMessage,
+                                onRetry = { viewModel.fetchShopData() },
+                                accent = FortniteYellow,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
+                        state.shopEntries.isEmpty() -> FortniteEmptyState(
+                            icon = "🪙",
+                            title = "Tienda cerrada",
+                            message = "No hay objetos disponibles en este momento."
+                        )
+                        filteredEntries.isEmpty() -> FortniteEmptyState(
+                            icon = "🔍",
+                            title = "Sin resultados",
+                            message = "No hay objetos con esa rareza. Elige otra."
+                        )
+                        else -> LazyVerticalGrid(
+                            state = gridState,
+                            columns = FortniteLayout.CardGrid,
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(FortniteLayout.GridGap),
+                            verticalArrangement = Arrangement.spacedBy(FortniteLayout.GridGap),
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
+                        ) {
+                            items(filteredEntries) { shopEntry ->
+                                ShopEntryCard(
+                                    entry = shopEntry,
+                                    onClick = { selectedEntry = shopEntry }
                                 )
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Text(
-                                    text = "ACTUALIZANDO TIENDA...",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 1.2.sp
-                                )
-                            }
-                        }
-                        state.errorMessage != null -> {
-                            Surface(
-                                color = FortniteCardBg,
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, Color.Red.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(24.dp)
-                                ) {
-                                    Text(
-                                        text = "⚠️ ERROR EN LA TIENDA",
-                                        color = Color.Red,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 15.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = state.errorMessage,
-                                        color = Color.LightGray,
-                                        fontSize = 12.sp,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Surface(
-                                        color = FortniteCyan,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .fortniteClickable { viewModel.fetchShopData() }
-                                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    ) {
-                                        Text(
-                                            "REINTENTAR",
-                                            color = Color.Black,
-                                            fontWeight = FontWeight.Black,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        state.shopEntries.isEmpty() -> {
-                            Text(text = "No hay objetos disponibles en este momento.", color = Color.Gray, fontSize = 14.sp)
-                        }
-                        else -> {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(2),
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp)
-                            ) {
-                                items(state.shopEntries) { entry ->
-                                    ShopEntryCard(
-                                        entry = entry,
-                                        onClick = { selectedEntry = entry }
-                                    )
-                                }
                             }
                         }
                     }
@@ -154,165 +162,75 @@ fun ShopScreen(viewModel: ShopViewModel) {
     }
 }
 
+/** Tarjeta compacta de la tienda: imagen, nombre, precio y barra con el color de la rareza. */
 @Composable
 fun ShopEntryCard(entry: ShopEntry, onClick: () -> Unit) {
     val itemName = getEntryName(entry)
     val imageUrl = getEntryImage(entry)
-    val rarityText = getEntryRarity(entry)
-    val rarityColor = getRarityColor(rarityText)
+    val rarityColor = getRarityColor(getEntryRarityKey(entry))
     val price = entry.finalPrice ?: entry.regularPrice ?: 0
+    val shape = RoundedCornerShape(12.dp)
 
-    Card(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(245.dp)
-            .shadow(
-                elevation = 10.dp,
-                shape = RoundedCornerShape(18.dp),
-                ambientColor = rarityColor.copy(alpha = 0.35f),
-                spotColor = rarityColor.copy(alpha = 0.7f)
-            )
-            .clip(RoundedCornerShape(18.dp))
-            .border(
-                border = BorderStroke(
-                    width = 1.5.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            rarityColor,
-                            rarityColor.copy(alpha = 0.4f),
-                            Color.White.copy(alpha = 0.08f)
-                        )
-                    )
-                ),
-                shape = RoundedCornerShape(18.dp)
-            )
-            // Animación táctil elástica
-            .fortniteClickable(
-                scaleDown = 0.92f,
-                onClick = onClick
-            ),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = FortniteCardBg)
+            .aspectRatio(FortniteLayout.CardAspect)
+            .clip(shape)
+            .background(getRarityBrush(rarityColor))
+            .border(1.dp, rarityColor.copy(alpha = 0.55f), shape)
+            .fortniteClickable(scaleDown = 0.95f, onClick = onClick)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Fondo degradado por rareza
+        if (imageUrl.isNotBlank()) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = itemName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 42.dp)
+            )
+        } else {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(getRarityBrush(rarityColor))
-            )
-
-            // Resplandor central
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(rarityColor.copy(alpha = 0.3f), Color.Transparent),
-                            radius = 240f
-                        )
-                    )
-            )
-
-            // Imagen del objeto
-            if (imageUrl.isNotBlank()) {
-                AsyncImage(
-                    model = imageUrl,
-                    contentDescription = itemName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 10.dp, start = 12.dp, end = 12.dp, bottom = 65.dp)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = 65.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "🎯", fontSize = 38.sp)
-                }
-            }
-
-            // Chip superior de Rareza angular
-            FortniteRarityBadge(
-                rarityText = rarityText,
-                rarityColor = rarityColor,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-            )
-
-            // Degradado inferior para el texto
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(95.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, FortniteDarkBg.copy(alpha = 0.98f))
-                        )
-                    )
-            )
-
-            // Información inferior: Nombre y V-Bucks
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .padding(bottom = 42.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = itemName,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = rarityText.uppercase(),
-                        color = rarityColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // Badge de V-Bucks
-                    Surface(
-                        color = FortniteYellow.copy(alpha = 0.18f),
-                        shape = CutCornerShape(topStart = 6.dp, bottomEnd = 6.dp),
-                        border = BorderStroke(1.dp, FortniteYellow.copy(alpha = 0.6f))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "🪙 $price",
-                                color = FortniteYellow,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-                    }
-                }
+                Text(text = "🎯", fontSize = 28.sp)
             }
         }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomStart)
+                .background(FortniteDarkBg.copy(alpha = 0.85f))
+                .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 7.dp)
+        ) {
+            Text(
+                text = itemName,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "🪙 $price",
+                color = FortniteYellow,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .align(Alignment.BottomCenter)
+                .background(rarityColor)
+        )
     }
 }
 
@@ -320,61 +238,40 @@ fun ShopEntryCard(entry: ShopEntry, onClick: () -> Unit) {
 fun ShopDetailContent(entry: ShopEntry, onBack: () -> Unit) {
     val itemName = getEntryName(entry)
     val imageUrl = getEntryImage(entry)
-    val rarityText = getEntryRarity(entry)
-    val rarityColor = getRarityColor(rarityText)
+    val rarityText = getEntryRarityLabel(entry)
+    val rarityColor = getRarityColor(getEntryRarityKey(entry))
     val description = entry.brItems?.firstOrNull()?.description
         ?: entry.items?.firstOrNull()?.description
         ?: entry.bundle?.info
-        ?: "Disponible en la Tienda de Objetos de la isla."
+        ?: "Disponible en la tienda de objetos de la isla."
     val price = entry.finalPrice ?: entry.regularPrice ?: 0
-    val scrollState = rememberScrollState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Marco de héroe 3D grande
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(310.dp)
-                .shadow(
-                    elevation = 20.dp,
-                    shape = RoundedCornerShape(26.dp),
-                    ambientColor = rarityColor.copy(alpha = 0.4f),
-                    spotColor = rarityColor
-                )
-                .clip(RoundedCornerShape(26.dp))
-                .border(
-                    2.dp,
-                    Brush.verticalGradient(
-                        listOf(rarityColor, rarityColor.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f))
-                    ),
-                    RoundedCornerShape(26.dp)
-                ),
-            color = FortniteCardBg
+                .widthIn(max = FortniteLayout.DetailMaxWidth)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            FortniteDetailTopBar(title = "Tienda", onBack = onBack)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(getRarityBrush(rarityColor))
+                    .border(1.5.dp, rarityColor.copy(alpha = 0.7f), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                // Resplandor radiante
-                Box(
-                    modifier = Modifier
-                        .size(240.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(rarityColor.copy(alpha = 0.4f), Color.Transparent),
-                                radius = 320f
-                            )
-                        )
-                )
-
                 if (imageUrl.isNotBlank()) {
                     AsyncImage(
                         model = imageUrl,
@@ -382,83 +279,57 @@ fun ShopDetailContent(entry: ShopEntry, onBack: () -> Unit) {
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(22.dp)
+                            .padding(16.dp)
                     )
                 } else {
-                    Text(text = "🎯", fontSize = 64.sp)
+                    Text(text = "🎯", fontSize = 56.sp)
                 }
-
-                FortniteRarityBadge(
-                    rarityText = rarityText,
-                    rarityColor = rarityColor,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(14.dp)
-                )
             }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        // Título del Objeto
-        Text(
-            text = itemName.uppercase(),
-            color = Color.White,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 0.8.sp,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Rareza y Precio
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
             Text(
-                text = rarityText.uppercase(),
-                color = rarityColor,
-                fontSize = 13.sp,
+                text = itemName,
+                color = Color.White,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                color = FortniteYellow.copy(alpha = 0.2f),
-                shape = CutCornerShape(topStart = 6.dp, bottomEnd = 6.dp),
-                border = BorderStroke(1.dp, FortniteYellow.copy(alpha = 0.7f))
-            ) {
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FortniteRarityBadge(rarityText = rarityText, rarityColor = rarityColor)
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "🪙 $price V-BUCKS",
+                    text = "🪙 $price V-Bucks",
                     color = FortniteYellow,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(FortniteYellow.copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        // Descripción
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp)),
-            color = FortniteCardBg.copy(alpha = 0.7f),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FortniteCardBg)
+                    .padding(14.dp)
+            ) {
                 Text(
                     text = "DETALLES",
                     color = FortniteCyan,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 1.2.sp
+                    letterSpacing = 1.sp
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = description,
                     color = Color.LightGray,
@@ -466,47 +337,20 @@ fun ShopDetailContent(entry: ShopEntry, onBack: () -> Unit) {
                     lineHeight = 18.sp
                 )
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
         }
-
-        Spacer(modifier = Modifier.height(26.dp))
-
-        // Botón Regresar con animación táctil
-        Surface(
-            modifier = Modifier
-                .width(200.dp)
-                .height(48.dp)
-                .shadow(12.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, FortniteYellow.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
-                .fortniteClickable(scaleDown = 0.90f, onClick = onBack),
-            color = FortniteYellow
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "◀ REGRESAR",
-                    color = Color.Black,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 14.sp,
-                    letterSpacing = 1.sp
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(30.dp))
     }
 }
 
-// Métodos helper estáticos
+// Funciones de ayuda para leer los datos de una entrada de la tienda
 private fun getEntryName(entry: ShopEntry): String {
     return entry.bundle?.name
         ?: entry.brItems?.firstOrNull()?.name
         ?: entry.items?.firstOrNull()?.name
         ?: entry.tracks?.firstOrNull()?.title
         ?: entry.devName
-        ?: "Objeto de Tienda"
+        ?: "Objeto de tienda"
 }
 
 private fun getEntryImage(entry: ShopEntry): String {
@@ -520,9 +364,14 @@ private fun getEntryImage(entry: ShopEntry): String {
         ?: ""
 }
 
-private fun getEntryRarity(entry: ShopEntry): String {
-    return entry.brItems?.firstOrNull()?.rarity?.displayValue
-        ?: entry.items?.firstOrNull()?.rarity?.displayValue
-        ?: entry.brItems?.firstOrNull()?.rarity?.value
-        ?: "Común"
+/** Clave de rareza (la misma que usa la Taquilla). Si el objeto no tiene, se toma "common". */
+private fun getEntryRarityKey(entry: ShopEntry): String {
+    val item = entry.brItems?.firstOrNull() ?: entry.items?.firstOrNull()
+    val value: String? = item?.rarity?.value
+    return if (value.isNullOrEmpty()) "common" else value
+}
+
+private fun getEntryRarityLabel(entry: ShopEntry): String {
+    val item = entry.brItems?.firstOrNull() ?: entry.items?.firstOrNull()
+    return rarityLabel(getEntryRarityKey(entry), item?.rarity?.displayValue)
 }

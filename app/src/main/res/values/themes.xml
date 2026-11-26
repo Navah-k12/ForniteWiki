@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.ForniteWiki" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Tema oscuro: evita el destello blanco antes de que Compose dibuje la primera pantalla -->
+    <style name="Theme.ForniteWiki" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fortnite_dark_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

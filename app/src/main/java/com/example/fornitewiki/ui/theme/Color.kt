@@ -44,7 +44,28 @@ fun getRarityColor(rarityValue: String?): Color {
         r.contains("marvel") -> FortniteMarvel
         r.contains("dc") -> FortniteDC
         r.contains("icon") || r.contains("idolo") -> FortniteIcon
+        r.contains("gaminglegends") -> Color(0xFF7C4DFF)
+        r.contains("starwars") -> Color(0xFFFFC400)
+        r.contains("lava") -> Color(0xFFFF5722)
+        r.contains("frozen") -> Color(0xFF81D4FA)
+        r.contains("slurp") -> Color(0xFF00BFA5)
+        r.contains("dark") -> Color(0xFFAA00FF)
+        r.contains("shadow") -> Color(0xFF607D8B)
         else -> FortniteComun
+    }
+}
+
+/** Orden de rareza: 0 = la más rara. Sirve para ordenar los filtros. */
+fun getRarityRank(rarityValue: String?): Int {
+    val r = rarityValue?.lowercase() ?: ""
+    return when {
+        r.contains("mythic") || r.contains("mitico") || r.contains("exotic") -> 0
+        r.contains("legendary") || r.contains("legendario") -> 1
+        r.contains("epic") || r.contains("epico") -> 2
+        r.contains("rare") || r.contains("raro") -> 3
+        r.contains("uncommon") || r.contains("poco_comun") || r.contains("poco común") -> 4
+        r.contains("common") || r.contains("comun") || r.contains("común") -> 6
+        else -> 5 // series (Marvel, DC, Ídolos...) van entre poco común y común
     }
 }
 
